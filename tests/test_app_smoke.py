@@ -398,7 +398,7 @@ class TestDriverManagement:
 
     def test_a_driver_can_be_added_and_appears_on_log_day(self, client):
         client.post("/settings", data=self.ENABLE)
-        client.post("/settings/drivers", data={"name": "Alex"})
+        client.post("/settings/drivers", data={"name": "Alex", "pay_rate": "1.37"})
         assert "Alex" in client.get("/settings").text
         assert "Alex" in client.get("/log").text
 
@@ -408,7 +408,7 @@ class TestDriverManagement:
 
     def test_a_driver_can_be_renamed(self, client):
         client.post("/settings", data=self.ENABLE)
-        client.post("/settings/drivers", data={"name": "Alex"})
+        client.post("/settings/drivers", data={"name": "Alex", "pay_rate": "1.37"})
         driver_id = _first_driver_id(client)
         client.post(f"/settings/drivers/{driver_id}/rename",
                     data={"name": "Alexandra"})
@@ -416,7 +416,7 @@ class TestDriverManagement:
 
     def test_a_deactivated_driver_leaves_the_log_day_dropdown(self, client):
         client.post("/settings", data=self.ENABLE)
-        client.post("/settings/drivers", data={"name": "Alex"})
+        client.post("/settings/drivers", data={"name": "Alex", "pay_rate": "1.37"})
         driver_id = _first_driver_id(client)
         client.post(f"/settings/drivers/{driver_id}/active",
                     data={"active": "0"})

@@ -166,7 +166,7 @@ docker compose up -d --build
 Open **Settings → Version**. It shows the version you are actually running, so you can tell an update apart from one that silently didn't take:
 
 ```
-You are running HubProfit v2.1.1 · database schema v4
+You are running HubProfit v2.1.2 · database schema v4
 ```
 
 There is a **Check for updates** button there too, which asks GitHub whether anything newer exists. It only runs when you click it.

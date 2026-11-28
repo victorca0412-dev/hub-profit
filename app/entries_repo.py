@@ -13,6 +13,18 @@ def _row_to_entry(row):
     return e
 
 
+def _driver_pay_snapshot(conn, driver_id, business_id):
+    """(pay_model, pay_rate) to freeze for this driver, or (None, None)."""
+    if driver_id is None:
+        return None, None
+    row = conn.execute(
+        "SELECT pay_model, pay_rate FROM drivers WHERE id=? AND business_id=?",
+        (driver_id, business_id)).fetchone()
+    if row is None:
+        return None, None
+    return row["pay_model"], row["pay_rate"]
+
+
 def create_entry(conn, data, business_id):
     s = get_settings(conn)
     cfg = get_expense_config(conn, business_id)
@@ -31,14 +43,7 @@ def create_entry(conn, data, business_id):
     # Freeze the driver's pay too. A raise next month must not reprice
     # this day, exactly as with the package rate above.
     driver_id = data.get("driver_id")
-    pay_model = pay_rate = None
-    if driver_id is not None:
-        row = conn.execute(
-            "SELECT pay_model, pay_rate FROM drivers "
-            "WHERE id=? AND business_id=?",
-            (driver_id, business_id)).fetchone()
-        if row is not None:
-            pay_model, pay_rate = row["pay_model"], row["pay_rate"]
+    pay_model, pay_rate = _driver_pay_snapshot(conn, driver_id, business_id)
     cur = conn.execute(
         """INSERT INTO daily_entries
            (business_id, date, driver_id, packages, miles, hours,
@@ -75,18 +80,39 @@ def list_entries(conn, start_date, end_date, business_id):
 def update_entry(conn, entry_id, data, business_id):
     """Update the user-entered fields of an entry.
 
-    Deliberately does not touch any snap_* column. The frozen rates are what
-    keep past days correct when settings change later, so correcting a typo
-    must never reprice the day. Returns True if a row matched.
+    The package rate, gas, MPG and expense snapshots are never touched: the
+    frozen rates are what keep past days correct when settings change
+    later, so correcting a typo must never reprice the day.
+
+    The driver snapshot is the one exception. It describes WHO did the
+    day, not a setting, so when the edit changes the driver it is re-frozen
+    from the new driver (or cleared when the driver is removed). Keeping the
+    old one charged a new driver $0, or the previous driver's pay. Keeping
+    the same driver leaves their frozen rate alone, so a raise since then
+    still cannot reprice the day. Returns True if a row matched.
     """
+    current = conn.execute(
+        "SELECT driver_id, snap_driver_pay_model, snap_driver_pay_rate "
+        "FROM daily_entries WHERE id=? AND business_id=?",
+        (entry_id, business_id)).fetchone()
+    if current is None:
+        return False
+    driver_id = data.get("driver_id")
+    if driver_id == current["driver_id"]:
+        pay_model = current["snap_driver_pay_model"]
+        pay_rate = current["snap_driver_pay_rate"]
+    else:
+        pay_model, pay_rate = _driver_pay_snapshot(conn, driver_id,
+                                                   business_id)
     cur = conn.execute(
         """UPDATE daily_entries
            SET date=?, driver_id=?, packages=?, miles=?, hours=?,
-               extra_expense=?, note=?
+               extra_expense=?, note=?,
+               snap_driver_pay_model=?, snap_driver_pay_rate=?
            WHERE id=? AND business_id=?""",
-        (data["date"], data.get("driver_id"), data["packages"],
+        (data["date"], driver_id, data["packages"],
          data.get("miles", 0.0), data.get("hours"), data.get("extra_expense"),
-         data.get("note"), entry_id, business_id),
+         data.get("note"), pay_model, pay_rate, entry_id, business_id),
     )
     conn.commit()
     return cur.rowcount > 0

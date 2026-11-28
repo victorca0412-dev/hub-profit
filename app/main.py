@@ -195,6 +195,21 @@ def _parse_log_form(form):
     return data, errors
 
 
+def _check_driver(conn, data, errors, business_id):
+    """Refuse a driver id that is not one of this business's drivers.
+
+    An unknown id crashed the save on the foreign key; another business's
+    driver saved with no pay frozen, so the day was charged $0 and the
+    owner's miles were wiped. Deactivated drivers are still accepted - a
+    late day for someone who has left is legitimate.
+    """
+    driver_id = data.get("driver_id")
+    if driver_id is None or "driver_id" in errors:
+        return
+    if drivers_repo.get_driver(conn, driver_id, business_id) is None:
+        errors["driver_id"] = "Pick a driver from the list."
+
+
 @app.get("/log")
 def log_form(request: Request, edit: int | None = None):
     with get_db() as conn:
@@ -216,6 +231,7 @@ async def log_submit(request: Request):
     data, errors = _parse_log_form(form)
     with get_db() as conn:
         business = _active_business(conn)
+        _check_driver(conn, data, errors, business["id"])
         if errors:
             return _render_log(request, conn, business, None,
                                _log_values(form=form), errors, status=400)
@@ -232,6 +248,7 @@ async def log_update(request: Request, entry_id: int):
         entry = entries_repo.get_entry(conn, entry_id, business["id"])
         if entry is None:
             raise HTTPException(status_code=404, detail="Entry not found")
+        _check_driver(conn, data, errors, business["id"])
         if errors:
             return _render_log(request, conn, business, entry,
                                _log_values(entry=entry, form=form),
@@ -363,6 +380,9 @@ async def settings_save(request: Request):
         numbers[key], err = parse_number(form.get(key), label=label)
         if err:
             errors[key] = err
+    if "vehicle_mpg" not in errors and numbers["vehicle_mpg"] <= 0:
+        # 0 MPG made every fuel estimate $0 without a word.
+        errors["vehicle_mpg"] = "Fuel economy (MPG) must be more than 0."
 
     expenses = {}
     for key in EXPENSE_KEYS:
@@ -424,11 +444,12 @@ def _parse_driver_pay(form):
     model = form.get("pay_model") or "per_package"
     if model not in DRIVER_PAY_MODELS:
         return None, None, "Choose per package or per day."
-    rate, err = parse_number(form.get("pay_rate"), label="Driver pay",
-                             required=False)
+    # Required: a blank used to become $0, and a $0 driver makes every day
+    # they work look like pure profit. Typing 0 on purpose is still fine.
+    rate, err = parse_number(form.get("pay_rate"), label="Driver pay")
     if err:
         return None, None, err
-    return model, rate or 0.0, None
+    return model, rate, None
 
 
 @app.post("/settings/drivers")
