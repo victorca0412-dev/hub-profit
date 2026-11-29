@@ -10,6 +10,29 @@ before 2026-08-13, you are on that unversioned code — see the upgrade note bel
 
 ---
 
+## [2.1.2] — 2026-11-28
+
+No database change (still schema v4). Safe to Pull and redeploy.
+
+### Fixed
+
+- **Editing a day to add or switch a driver now charges the right pay.**
+  Previously the edit kept the old pay snapshot: adding a driver to a day
+  charged them $0, and switching drivers kept charging the first driver's
+  pay. Keeping the same driver still keeps the rate frozen when the day was
+  logged, so a raise since then does not reprice it. Removing the driver
+  clears the pay.
+- **A driver that is not one of this business's drivers is refused** with a
+  message instead of crashing the save (unknown driver) or saving the day
+  with $0 pay and the owner's miles wiped (another business's driver).
+  Deactivated drivers can still be picked when you log a late day for them.
+- **Driver pay can no longer be left blank.** A blank field was quietly
+  saved as $0, and the Add driver form started at 0.00, so a new driver
+  added without typing a rate made every day they worked look like pure
+  profit. Typing 0 on purpose is still allowed.
+- **Fuel economy (MPG) must be more than 0.** A 0 made every fuel estimate
+  $0 without warning.
+
 ## [2.1.1] — 2026-08-14
 
 ### Changed
