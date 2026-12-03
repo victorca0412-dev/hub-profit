@@ -551,6 +551,9 @@ def _payout_period(form):
 async def driver_week_paid(request: Request, driver_id: int, week_start: str):
     form = await request.form()
     period = _payout_period(form)
+    # The read-check-insert below is only race-free because there is one
+    # uvicorn worker and synchronous SQLite calls inside this async handler;
+    # more workers or a plain `def` handler would need a DB-level guard.
     with get_db() as conn:
         business = _active_business(conn)
         _payout_target(conn, business, driver_id, week_start)

@@ -72,7 +72,8 @@ def summary(conn, business, today):
             w["driver_name"] = d["name"]
         recent += [w for w in weeks if w["status"] == "paid"]
         open_weeks = [w for w in weeks if w["status"] != "paid"]
-        if (d["active"] and open_weeks) or (not d["active"] and owed > 0):
+        if (d["active"] and open_weeks) or (not d["active"]
+                and any(w["diff"] > 0 for w in weeks)):
             listed.append({"driver": d, "weeks": open_weeks, "owed": owed})
     recent.sort(key=lambda w: w["week_start"], reverse=True)
     return {"show": bool(business.get("drivers_enabled")) or any_owed,

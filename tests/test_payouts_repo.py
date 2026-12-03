@@ -108,3 +108,18 @@ def test_summary_scoped_to_business(conn):
     b = businesses_repo.get_business(conn, other)
     s = payouts_repo.summary(conn, b, TODAY)
     assert s["drivers"] == [] and s["recent_paid"] == []
+
+
+def test_inactive_driver_listed_for_unfinished_current_week(conn):
+    did = _sum_setup(conn)
+    payouts_repo.add_payout(conn, 1, did, "2026-11-23", 48.0, 1, 48,
+                            "2026-12-01")
+    entries_repo.create_entry(conn, {
+        "date": "2026-12-01", "driver_id": did, "packages": 10, "miles": 5,
+        "hours": None}, 1)
+    drivers_repo.set_driver_active(conn, did, False, 1)
+    b = businesses_repo.get_business(conn, 1)
+    s = payouts_repo.summary(conn, b, TODAY)
+    assert len(s["drivers"]) == 1
+    assert [w["status"] for w in s["drivers"][0]["weeks"]] == ["open"]
+    assert s["drivers"][0]["owed"] == 0.0

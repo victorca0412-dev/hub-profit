@@ -882,7 +882,6 @@ class TestUpdatingDocs:
 
 
 def _alex_owed(client):
-    import re
     client.post("/settings", data={
         "business_name": "T", "pay_per_package": "1.65",
         "gas_price_per_gal": "3.40", "vehicle_mpg": "25",
@@ -995,7 +994,8 @@ class TestDriverPayouts:
         r = _pay(client, did, "48.00")
         assert r.status_code == 409
         assert _payout_rows(client) == []
-        # Pay the real 57, edit down is not needed: pay 48 then the 9 gap.
+        # The refused 48 recorded nothing; paying the real 57 works, then a
+        # later edit to 66 leaves a 9.00 gap that can be paid on its own.
         _pay(client, did, "57.00")
         _set_alex_packages(client, 66)
         assert _pay(client, did, "9.00").status_code == 303
@@ -1058,3 +1058,57 @@ class TestDriverPayouts:
         assert r.headers["location"] == "/?period=month"
         r = _pay(client, did, None, period="evil", path="unpaid")
         assert r.headers["location"] == "/?period=week"
+
+
+def _undo_forms(html, did, week="2026-11-23"):
+    import re
+    return re.findall(
+        r'<form method="post" action="/drivers/%s/weeks/%s/unpaid">'
+        r'.*?</form>' % (did, week), html, re.S)
+
+
+class TestUndoOnEveryPaidWeek:
+    def test_undo_on_owe_more_week_returns_to_prior_state(self, client):
+        did = _alex_owed(client)
+        _pay(client, did, "48.00")
+        _set_alex_packages(client, 57)
+        html = client.get("/").text
+        assert "you owe $9.00 more" in html
+        forms = _undo_forms(html, did)
+        assert len(forms) == 1 and 'name="period"' in forms[0]
+        r = _pay(client, did, None, period="week", path="unpaid")
+        assert r.status_code == 303
+        html = client.get("/").text
+        assert "You owe Alex $57.00" in html
+        assert _undo_forms(html, did) == []
+
+    def test_stuck_case_pay_difference_then_undo_keeps_undo(self, client):
+        did = _alex_owed(client)
+        _pay(client, did, "48.00")
+        _set_alex_packages(client, 57)
+        _pay(client, did, "9.00")
+        _set_alex_packages(client, 66)
+        assert len(_undo_forms(client.get("/").text, did)) == 1
+        _pay(client, did, None, path="unpaid")
+        html = client.get("/").text
+        assert "you owe $18.00 more" in html
+        assert len(_undo_forms(html, did)) == 1
+
+    def test_overpaid_line_shows_paid_and_has_undo(self, client):
+        did = _alex_owed(client)
+        _pay(client, did, "48.00")
+        _set_alex_packages(client, 30)
+        html = client.get("/").text
+        day = date.today()
+        paid = "%s %d" % (day.strftime("%b"), day.day)
+        assert ("Paid $48.00 on %s &middot; overpaid $18.00" % paid) in html
+        assert len(_undo_forms(html, did)) == 1
+        _pay(client, did, None, path="unpaid")
+        assert "overpaid" not in client.get("/").text
+
+    def test_singular_package(self, client):
+        _alex_owed(client)
+        _set_alex_packages(client, 1)
+        html = client.get("/").text
+        assert "1 day &middot; 1 pkg<" in html
+        assert "1 pkgs" not in html
