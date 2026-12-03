@@ -4,7 +4,7 @@ A **free, self-hosted dashboard** that tracks the *real* net profit of your Amaz
 
 > **You do not need to be a programmer to run this.** If you can install an app and copy/paste one line, you can run HubProfit. The step-by-step guide below walks you through everything.
 
-**Current version: 2.1.1** — see the [changelog](CHANGELOG.md) for what's new and for upgrade notes. The version you're running is shown in the footer of every page.
+**Current version: 2.2.0** — see the [changelog](CHANGELOG.md) for what's new and for upgrade notes. The version you're running is shown in the footer of every page.
 
 ---
 
@@ -17,6 +17,7 @@ A **free, self-hosted dashboard** that tracks the *real* net profit of your Amaz
 - Shows **net profit** by day, week, month, and year — with a chart
 - Optional **$/hour** so you know your true hourly rate
 - Optional **multi-driver mode** — set what you pay each driver, per package or per day, and see the margin you actually keep on their days
+- **Driver pay tracking** — see which weeks you still owe each driver, tick them off when paid, and get told if a paid week later changes
 - **Multiple Hub accounts** — track more than one business in one instance and switch between them, each with its own rate, expenses, drivers, and history
 - **Fluctuating pay contracts** — if your per-package rate depends on the block size, enter your tiers and HubProfit prices each day at the right one
 - **CSV export** for taxes and record-keeping
@@ -166,7 +167,7 @@ docker compose up -d --build
 Open **Settings → Version**. It shows the version you are actually running, so you can tell an update apart from one that silently didn't take:
 
 ```
-You are running HubProfit v2.1.2 · database schema v4
+You are running HubProfit v2.2.0 · database schema v5
 ```
 
 There is a **Check for updates** button there too, which asks GitHub whether anything newer exists. It only runs when you click it.
