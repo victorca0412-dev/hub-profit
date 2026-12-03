@@ -1016,7 +1016,9 @@ class TestDriverPayouts:
         assert r.status_code == 409
         assert _payout_rows(client) == []
 
-    @pytest.mark.parametrize("week", ["2026-11-24", "notadate"])
+    @pytest.mark.parametrize("week", [
+        "2026-11-24", "notadate", "2026-11-23%20", "%202026-11-23",
+        "2026-11-3", "2026-1-05"])
     def test_bad_week_start(self, client, week):
         did = _alex_owed(client)
         assert _pay(client, did, "48.00", week=week).status_code == 400

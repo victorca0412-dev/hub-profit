@@ -532,8 +532,9 @@ _STALE_PAYOUT = ("That week changed since the page loaded, so nothing was "
 
 def _payout_target(conn, business, driver_id, week_start):
     """Validate the week and driver of a payout route (400, then 404)."""
-    _, err = parse_date(week_start, label="Week")
-    if err or payouts.week_start_of(week_start) != week_start:
+    parsed, err = parse_date(week_start, label="Week")
+    if (err or parsed != week_start
+            or payouts.week_start_of(week_start) != week_start):
         raise HTTPException(status_code=400, detail="Bad week")
     driver = drivers_repo.get_driver(conn, driver_id, business["id"])
     if driver is None:
