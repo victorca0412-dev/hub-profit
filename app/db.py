@@ -1,6 +1,6 @@
 import sqlite3
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 # The v1 base shape. Always applied with IF NOT EXISTS, then brought up to
 # SCHEMA_VERSION by migrate(). A fresh database and a migrated one therefore
@@ -217,7 +217,32 @@ def _migrate_to_v4(conn):
     conn.execute("DELETE FROM expense_config WHERE key = 'driver'")
 
 
-MIGRATIONS = {2: _migrate_to_v2, 3: _migrate_to_v3, 4: _migrate_to_v4}
+def _migrate_to_v5(conn):
+    """Add driver_payouts: a record of what the owner paid a driver per week.
+
+    Only adds a table and an index. No existing row is read or changed, so
+    it is arithmetically inert: no entry, snapshot or net figure can move.
+    The index is deliberately not unique; a week may be paid in parts.
+    """
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS driver_payouts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            business_id INTEGER NOT NULL REFERENCES businesses(id),
+            driver_id INTEGER NOT NULL REFERENCES drivers(id),
+            week_start TEXT NOT NULL,
+            amount REAL NOT NULL,
+            days INTEGER NOT NULL,
+            packages INTEGER NOT NULL,
+            paid_on TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )""")
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_payouts_week "
+        "ON driver_payouts(business_id, driver_id, week_start)")
+
+
+MIGRATIONS = {2: _migrate_to_v2, 3: _migrate_to_v3, 4: _migrate_to_v4,
+              5: _migrate_to_v5}
 
 
 def migrate(conn):

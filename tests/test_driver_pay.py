@@ -5,8 +5,10 @@ from app.calculations import compute_entry, driver_cost
 
 
 class TestMigrationV4:
-    def test_version_is_four(self, conn):
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 4
+    def test_version_is_current(self, conn):
+        from app import db
+        assert (conn.execute("PRAGMA user_version").fetchone()[0]
+                == db.SCHEMA_VERSION)
 
     def test_drivers_have_pay_columns(self, conn):
         cols = {r[1] for r in conn.execute("PRAGMA table_info(drivers)")}

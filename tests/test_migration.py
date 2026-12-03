@@ -314,3 +314,33 @@ class TestMigration:
         assert "businesses" not in tables
         assert "business_name" in cols
         assert version == 0
+
+
+def test_v4_to_v5_changes_no_entry_or_net(tmp_path, monkeypatch):
+    from app import drivers_repo, entries_repo, periods
+    path = str(tmp_path / "v4.db")
+    v4 = {k: v for k, v in db.MIGRATIONS.items() if k != 5}
+    monkeypatch.setattr(db, "MIGRATIONS", v4)
+    monkeypatch.setattr(db, "SCHEMA_VERSION", 4)
+    db.init_db(path)
+    conn = db.get_conn(path)
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 4
+    did = drivers_repo.add_driver(conn, "Alex", 1, pay_rate=1.5)
+    entries_repo.create_entry(conn, {"date": "2026-11-24", "packages": 40,
+                                     "miles": 10}, 1)
+    entries_repo.create_entry(conn, {"date": "2026-11-25", "packages": 45,
+                                     "miles": 12, "driver_id": did}, 1)
+
+    def snapshot():
+        rows = [dict(r) for r in conn.execute(
+            "SELECT * FROM daily_entries ORDER BY id")]
+        ents = [entries_repo._row_to_entry(r) for r in conn.execute(
+            "SELECT * FROM daily_entries ORDER BY id")]
+        return rows, periods.aggregate(ents)
+
+    before = snapshot()
+    monkeypatch.undo()
+    db.migrate(conn)
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 5
+    assert snapshot() == before
+    conn.close()
