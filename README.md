@@ -28,7 +28,7 @@ A **free, self-hosted dashboard** that tracks the *real* net profit of your Amaz
 
 ## Screenshots
 
-**Dashboard** — your net profit at a glance, with a daily chart:
+**Dashboard** — your net profit at a glance, a daily chart, and (with drivers turned on) what you owe each driver this week:
 
 ![HubProfit Dashboard](docs/screenshots/dashboard.png)
 

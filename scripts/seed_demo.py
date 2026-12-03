@@ -84,6 +84,33 @@ while placed < len(PATTERN):
         placed += 1
     day -= timedelta(days=1)
 
+# ── A part-time driver on Riverside, for the Driver pay card ─────────
+# Three weeks of driver days: two weeks ago already paid, last week due,
+# this week still running. Drivers use their own vehicle, so no miles.
+from app import drivers_repo, payouts, payouts_repo   # noqa: E402
+
+businesses_repo.update_business(conn, 1, {"drivers_enabled": 1})
+alex = drivers_repo.add_driver(conn, "Alex", 1, "per_package", 1.10)
+this_monday = date.fromisoformat(payouts.week_start_of(last_day.isoformat()))
+for weeks_back, days in ((2, [(0, 44), (2, 51), (4, 39)]),
+                         (1, [(1, 47), (3, 55)]),
+                         (0, [(0, 42)])):
+    monday = this_monday - timedelta(weeks=weeks_back)
+    for offset, pkgs in days:
+        d = monday + timedelta(days=offset)
+        if d > today:
+            continue
+        entries_repo.create_entry(conn, {
+            "date": d.isoformat(), "packages": pkgs, "miles": 0.0,
+            "driver_id": alex}, business_id=1)
+paid_week = (this_monday - timedelta(weeks=2)).isoformat()
+week = next(w for w in payouts.driver_weeks(
+    payouts_repo.driver_entries(conn, 1), [], alex, today)
+    if w["week_start"] == paid_week)
+payouts_repo.add_payout(conn, 1, alex, paid_week, week["amount"],
+                        week["days"], week["packages"],
+                        (this_monday - timedelta(weeks=1)).isoformat())
+
 # A handful of days on the tiered business, sized to land in different
 # tiers so the rate column shows more than one value.
 for offset, pkgs in enumerate([18, 34, 45, 27, 52]):
