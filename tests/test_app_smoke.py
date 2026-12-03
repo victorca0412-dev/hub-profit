@@ -879,3 +879,53 @@ class TestUpdatingDocs:
     def test_help_points_at_settings_to_confirm_the_version(self, client):
         page = client.get("/help").text
         assert 'href="/settings"' in page
+
+
+def _alex_owed(client):
+    import re
+    client.post("/settings", data={
+        "business_name": "T", "pay_per_package": "1.65",
+        "gas_price_per_gal": "3.40", "vehicle_mpg": "25",
+        "drivers_enabled": "1"})
+    from app import drivers_repo, entries_repo
+    conn = get_conn(client.db_path)
+    try:
+        did = drivers_repo.add_driver(conn, "Alex", 1, "per_package", 1.0)
+        entries_repo.create_entry(conn, {
+            "date": "2026-11-24", "driver_id": did, "packages": 48,
+            "miles": 10, "hours": None}, 1)
+    finally:
+        conn.close()
+    return did
+
+
+def test_dashboard_shows_driver_pay_card(client):
+    did = _alex_owed(client)
+    html = client.get("/").text
+    assert "Driver pay" in html and "Alex" in html and "$48.00" in html
+    assert "You owe Alex $48.00" in html
+    assert "/drivers/%d/weeks/2026-11-23/paid" % did in html
+    assert 'name="expected" value="48.00"' in html
+
+
+def test_card_ignores_period_switcher(client):
+    _alex_owed(client)
+    for p in ("year", "week"):
+        assert "You owe Alex $48.00" in client.get("/?period=" + p).text
+
+
+def test_marking_paid_does_not_change_net(client):
+    import re
+    did = _alex_owed(client)
+    pat = re.compile(r'hero-amount">([^<]*)<')
+    before = pat.search(client.get("/?period=all").text).group(1)
+    from app import payouts_repo
+    conn = get_conn(client.db_path)
+    try:
+        payouts_repo.add_payout(conn, 1, did, "2026-11-23", 48.0, 1, 48,
+                                "2026-12-01")
+    finally:
+        conn.close()
+    r = client.get("/?period=all").text
+    assert pat.search(r).group(1) == before
+    assert "You owe Alex" not in r

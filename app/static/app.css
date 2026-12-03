@@ -668,3 +668,26 @@ button.btn { font-family: inherit; }
 .driver-row .btn { white-space: nowrap; }
 .driver-row input[type="number"] { max-width: 110px; }
 .driver-add input[type="number"] { max-width: 110px; }
+
+/* ── Driver pay card ── */
+.driver-pay { margin-bottom: 1.25rem; }
+.pay-line {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.9rem;
+  padding: 0.45rem 0; border-bottom: 1px solid #f1f5f9; font-size: 0.9rem;
+}
+.pay-name { font-weight: 600; color: #0f172a; min-width: 4rem; }
+.pay-week, .pay-meta, .pay-note { color: #64748b; }
+.pay-amount { margin-left: auto; font-weight: 700; color: #0f172a; }
+.pay-action { display: flex; align-items: center; gap: 0.6rem; }
+.pay-line form { margin: 0; }
+.pay-owed { font-weight: 700; padding: 0.6rem 0 0.2rem; color: #0f172a; }
+.pay-recent-title {
+  font-size: 0.72rem; font-weight: 600; letter-spacing: 0.07em;
+  text-transform: uppercase; color: #64748b; margin-top: 1rem;
+}
+.btn-paid, .btn-undo {
+  border: 1px solid #cbd5e1; background: #f8fafc; color: #0f172a;
+  border-radius: 6px; padding: 0.3rem 0.7rem; font-size: 0.82rem;
+  cursor: pointer;
+}
+.btn-paid { background: #16a34a; border-color: #16a34a; color: #fff; }

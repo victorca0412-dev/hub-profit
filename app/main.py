@@ -13,7 +13,7 @@ from fastapi.templating import Jinja2Templates
 from app import __version__
 from app.db import init_db, get_conn, SCHEMA_VERSION
 from app import (settings_repo, entries_repo, drivers_repo, businesses_repo,
-                 periods, fueleconomy, updates)
+                 periods, fueleconomy, updates, payouts_repo)
 from app.validation import parse_date, parse_number, parse_int
 
 DB_PATH = os.environ.get("HUBPROFIT_DB", "data/hub.db")
@@ -95,17 +95,25 @@ def _month_counts(conn, entries, business_id):
 
 # ── Dashboard ────────────────────────────────────────────────────────
 
+def _render_dashboard(request, conn, business, period, payout_error=None,
+                      status=200):
+    start, end = periods.range_for(period)
+    entries = entries_repo.list_entries(conn, start, end, business["id"])
+    mdc = _month_counts(conn, entries, business["id"])
+    agg = periods.aggregate(entries, month_day_counts=mdc)
+    today = date.today()
+    return templates.TemplateResponse(request, "dashboard.html", _ctx(
+        conn, business=business, agg=agg, period=period,
+        active="dashboard",
+        driver_pay=payouts_repo.summary(conn, business, today),
+        today=today, payout_error=payout_error), status_code=status)
+
+
 @app.get("/")
 def dashboard(request: Request, period: str = "week"):
     with get_db() as conn:
         business = _active_business(conn)
-        start, end = periods.range_for(period)
-        entries = entries_repo.list_entries(conn, start, end, business["id"])
-        mdc = _month_counts(conn, entries, business["id"])
-        agg = periods.aggregate(entries, month_day_counts=mdc)
-        return templates.TemplateResponse(request, "dashboard.html", _ctx(
-            conn, business=business, agg=agg, period=period,
-            active="dashboard"))
+        return _render_dashboard(request, conn, business, period)
 
 
 # ── Log Day ──────────────────────────────────────────────────────────
