@@ -929,3 +929,130 @@ def test_marking_paid_does_not_change_net(client):
     r = client.get("/?period=all").text
     assert pat.search(r).group(1) == before
     assert "You owe Alex" not in r
+
+
+STALE_COPY = ("That week changed since the page loaded, so nothing was "
+              "recorded. Check the amount and tick Paid again.")
+
+
+def _pay(client, did, expected, week="2026-11-23", period=None, path="paid"):
+    data = {}
+    if expected is not None:
+        data["expected"] = expected
+    if period is not None:
+        data["period"] = period
+    return client.post("/drivers/%s/weeks/%s/%s" % (did, week, path),
+                       data=data, follow_redirects=False)
+
+
+def _payout_rows(client):
+    conn = get_conn(client.db_path)
+    try:
+        return [dict(r) for r in conn.execute(
+            "SELECT * FROM driver_payouts ORDER BY id").fetchall()]
+    finally:
+        conn.close()
+
+
+def _set_alex_packages(client, n):
+    from app import entries_repo
+    conn = get_conn(client.db_path)
+    try:
+        eid = conn.execute("SELECT id FROM daily_entries").fetchone()[0]
+        did = conn.execute("SELECT id FROM drivers").fetchone()[0]
+        assert entries_repo.update_entry(conn, eid, {
+            "date": "2026-11-24", "driver_id": did, "packages": n,
+            "miles": 10, "hours": None, "extra_expense": 0, "note": ""}, 1)
+    finally:
+        conn.close()
+
+
+class TestDriverPayouts:
+    def test_tick_records_payment_and_clears_owed(self, client):
+        did = _alex_owed(client)
+        r = _pay(client, did, "48.00")
+        assert r.status_code == 303
+        rows = _payout_rows(client)
+        assert len(rows) == 1
+        assert rows[0]["amount"] == 48.0 and rows[0]["days"] == 1
+        assert rows[0]["packages"] == 48
+        assert rows[0]["paid_on"] == date.today().isoformat()
+        html = client.get("/").text
+        assert "You owe Alex" not in html
+        assert "Recently paid" in html
+
+    def test_double_click_does_not_double_pay(self, client):
+        did = _alex_owed(client)
+        _pay(client, did, "48.00")
+        r = _pay(client, did, "48.00")
+        assert r.status_code == 409
+        assert STALE_COPY in r.text
+        assert len(_payout_rows(client)) == 1
+
+    def test_stale_page_refused(self, client):
+        did = _alex_owed(client)
+        _set_alex_packages(client, 57)
+        r = _pay(client, did, "48.00")
+        assert r.status_code == 409
+        assert _payout_rows(client) == []
+        # Pay the real 57, edit down is not needed: pay 48 then the 9 gap.
+        _pay(client, did, "57.00")
+        _set_alex_packages(client, 66)
+        assert _pay(client, did, "9.00").status_code == 303
+        assert [r["amount"] for r in _payout_rows(client)] == [57.0, 9.0]
+
+    def test_difference_after_edit(self, client):
+        did = _alex_owed(client)
+        _pay(client, did, "48.00")
+        _set_alex_packages(client, 57)
+        assert _pay(client, did, "9.00").status_code == 303
+        assert [r["amount"] for r in _payout_rows(client)] == [48.0, 9.0]
+        assert "You owe Alex" not in client.get("/").text
+
+    @pytest.mark.parametrize("bad", ["", "abc", None])
+    def test_bad_expected_refused(self, client, bad):
+        did = _alex_owed(client)
+        r = _pay(client, did, bad)
+        assert r.status_code == 409
+        assert _payout_rows(client) == []
+
+    @pytest.mark.parametrize("week", ["2026-11-24", "notadate"])
+    def test_bad_week_start(self, client, week):
+        did = _alex_owed(client)
+        assert _pay(client, did, "48.00", week=week).status_code == 400
+        assert _pay(client, did, None, week=week,
+                    path="unpaid").status_code == 400
+        assert _payout_rows(client) == []
+
+    def test_other_business_driver_404(self, client):
+        from app import businesses_repo, drivers_repo
+        _alex_owed(client)
+        conn = get_conn(client.db_path)
+        try:
+            bid = businesses_repo.create_business(conn, "Other")
+            other = drivers_repo.add_driver(conn, "Sam", bid, "per_package", 1.0)
+        finally:
+            conn.close()
+        assert _pay(client, other, "48.00").status_code == 404
+        assert _pay(client, other, None, path="unpaid").status_code == 404
+        assert _payout_rows(client) == []
+
+    def test_undo_removes_latest_only(self, client):
+        did = _alex_owed(client)
+        _pay(client, did, "48.00")
+        _set_alex_packages(client, 57)
+        _pay(client, did, "9.00")
+        r = _pay(client, did, None, path="unpaid")
+        assert r.status_code == 303
+        rows = _payout_rows(client)
+        assert len(rows) == 1 and rows[0]["amount"] == 48.0
+        assert "you owe $9.00 more" in client.get("/").text
+        assert _pay(client, did, None, path="unpaid").status_code == 303
+        assert _pay(client, did, None, path="unpaid").status_code == 404
+
+    def test_redirect_keeps_period(self, client):
+        did = _alex_owed(client)
+        r = _pay(client, did, "48.00", period="month")
+        assert r.headers["location"] == "/?period=month"
+        r = _pay(client, did, None, period="evil", path="unpaid")
+        assert r.headers["location"] == "/?period=week"

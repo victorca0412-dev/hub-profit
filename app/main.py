@@ -13,7 +13,7 @@ from fastapi.templating import Jinja2Templates
 from app import __version__
 from app.db import init_db, get_conn, SCHEMA_VERSION
 from app import (settings_repo, entries_repo, drivers_repo, businesses_repo,
-                 periods, fueleconomy, updates, payouts_repo)
+                 periods, fueleconomy, updates, payouts_repo, payouts)
 from app.validation import parse_date, parse_number, parse_int
 
 DB_PATH = os.environ.get("HUBPROFIT_DB", "data/hub.db")
@@ -521,6 +521,66 @@ async def driver_set_active(request: Request, driver_id: int):
         drivers_repo.set_driver_active(
             conn, driver_id, form.get("active") == "1", business["id"])
     return RedirectResponse("/settings", status_code=303)
+
+
+# ── Driver payouts ───────────────────────────────────────────────────
+
+_PAYOUT_PERIODS = ("week", "month", "year", "all")
+_STALE_PAYOUT = ("That week changed since the page loaded, so nothing was "
+                 "recorded. Check the amount and tick Paid again.")
+
+
+def _payout_target(conn, business, driver_id, week_start):
+    """Validate the week and driver of a payout route (400, then 404)."""
+    _, err = parse_date(week_start, label="Week")
+    if err or payouts.week_start_of(week_start) != week_start:
+        raise HTTPException(status_code=400, detail="Bad week")
+    driver = drivers_repo.get_driver(conn, driver_id, business["id"])
+    if driver is None:
+        raise HTTPException(status_code=404, detail="Driver not found")
+    return driver
+
+
+def _payout_period(form):
+    period = form.get("period")
+    return period if period in _PAYOUT_PERIODS else "week"
+
+
+@app.post("/drivers/{driver_id}/weeks/{week_start}/paid")
+async def driver_week_paid(request: Request, driver_id: int, week_start: str):
+    form = await request.form()
+    period = _payout_period(form)
+    with get_db() as conn:
+        business = _active_business(conn)
+        _payout_target(conn, business, driver_id, week_start)
+        weeks = payouts.driver_weeks(
+            payouts_repo.driver_entries(conn, business["id"]),
+            payouts_repo.list_payouts(conn, business["id"]),
+            driver_id, date.today())
+        week = next((w for w in weeks if w["week_start"] == week_start), None)
+        outstanding = week["diff"] if week else 0.0
+        expected, err = parse_number(form.get("expected"), "Amount")
+        if err or outstanding <= 0 or round(expected, 2) != outstanding:
+            return _render_dashboard(request, conn, business, period,
+                                     payout_error=_STALE_PAYOUT, status=409)
+        payouts_repo.add_payout(conn, business["id"], driver_id, week_start,
+                                outstanding, week["days"], week["packages"],
+                                date.today().isoformat())
+    return RedirectResponse("/?period=" + period, status_code=303)
+
+
+@app.post("/drivers/{driver_id}/weeks/{week_start}/unpaid")
+async def driver_week_unpaid(request: Request, driver_id: int,
+                             week_start: str):
+    form = await request.form()
+    period = _payout_period(form)
+    with get_db() as conn:
+        business = _active_business(conn)
+        _payout_target(conn, business, driver_id, week_start)
+        if not payouts_repo.delete_latest_payout(conn, business["id"],
+                                                 driver_id, week_start):
+            raise HTTPException(status_code=404, detail="Nothing to undo")
+    return RedirectResponse("/?period=" + period, status_code=303)
 
 
 # ── Businesses ───────────────────────────────────────────────────────
