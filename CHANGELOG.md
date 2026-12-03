@@ -10,6 +10,26 @@ before 2026-08-13, you are on that unversioned code — see the upgrade note bel
 
 ---
 
+## [2.2.0] — 2026-12-02
+
+Database upgrades v4 → v5 automatically (adds one table, changes no existing
+data). Safe to Pull and redeploy.
+
+### Added
+
+- **Driver pay card on the dashboard.** For each driver it lists the
+  Monday–Sunday weeks you have not yet paid them, with the amount owed.
+  Tick **Paid** when you pay them.
+- **Changed weeks are caught.** If you edit a day in a week you already marked
+  paid, the card says "you owe $X more" (or "overpaid") and offers a
+  **Pay $X difference** tick.
+- **Undo** on recently paid weeks, for a tick made by mistake.
+- **Stale pages and double-clicks are refused.** If the week changed since the
+  page loaded, or Paid is ticked twice, nothing is recorded and you are asked
+  to check the amount and tick again.
+- Marking a week paid does **not** change net profit anywhere. Driver pay is
+  already counted on the day it was worked.
+
 ## [2.1.2] — 2026-11-28
 
 No database change (still schema v4). Safe to Pull and redeploy.

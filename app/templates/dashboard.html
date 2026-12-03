@@ -47,6 +47,73 @@
   </div>
 </div>
 
+{# ── Driver pay ── #}
+{% if driver_pay.show %}
+<div class="chart-card driver-pay">
+  <div class="chart-title">Driver pay</div>
+  {% if payout_error %}<p class="field-error">{{ payout_error }}</p>{% endif %}
+  {% for blk in driver_pay.drivers %}
+  {% set d = blk.driver %}
+  {% for w in blk.weeks %}
+  <div class="pay-line">
+    <span class="pay-name">{{ d.name }}</span>
+    <span class="pay-week">{{ w.label }}</span>
+    <span class="pay-meta">{{ w.days }} day{{ "" if w.days == 1 else "s" }} &middot; {{ w.packages }} pkg{{ "" if w.packages == 1 else "s" }}</span>
+    <span class="pay-amount">${{ "%.2f" | format(w.amount) }}</span>
+    <span class="pay-action">
+    {% if w.status in ("unpaid", "open") %}
+      <form method="post" action="/drivers/{{ d.id }}/weeks/{{ w.week_start }}/paid">
+        <input type="hidden" name="expected" value="{{ '%.2f' | format(w.diff) }}">
+        <input type="hidden" name="period" value="{{ period }}">
+        <button type="submit" class="btn-paid">Paid</button>
+      </form>
+      {% if w.status == "open" %}<span class="pay-note">week not over</span>{% endif %}
+    {% elif w.status == "owe_more" %}
+      <span class="pay-note">Paid ${{ "%.2f" | format(w.paid) }} on {{ w.paid_label }} &middot; you owe ${{ "%.2f" | format(w.diff) }} more</span>
+      <form method="post" action="/drivers/{{ d.id }}/weeks/{{ w.week_start }}/paid">
+        <input type="hidden" name="expected" value="{{ '%.2f' | format(w.diff) }}">
+        <input type="hidden" name="period" value="{{ period }}">
+        <button type="submit" class="btn-paid">Pay ${{ "%.2f" | format(w.diff) }} difference</button>
+      </form>
+      <form method="post" action="/drivers/{{ d.id }}/weeks/{{ w.week_start }}/unpaid">
+        <input type="hidden" name="period" value="{{ period }}">
+        <button type="submit" class="btn-undo">Undo</button>
+      </form>
+    {% elif w.status == "overpaid" %}
+      <span class="pay-note">Paid ${{ "%.2f" | format(w.paid) }} on {{ w.paid_label }} &middot; overpaid ${{ "%.2f" | format(w.diff | abs) }}</span>
+      <form method="post" action="/drivers/{{ d.id }}/weeks/{{ w.week_start }}/unpaid">
+        <input type="hidden" name="period" value="{{ period }}">
+        <button type="submit" class="btn-undo">Undo</button>
+      </form>
+    {% endif %}
+    </span>
+  </div>
+  {% endfor %}
+  {% if blk.owed > 0 %}
+  <div class="pay-owed">You owe {{ d.name }} ${{ "%.2f" | format(blk.owed) }}</div>
+  {% endif %}
+  {% endfor %}
+  {% if driver_pay.recent_paid %}
+  <div class="pay-recent-title">Recently paid</div>
+  {% for w in driver_pay.recent_paid %}
+  <div class="pay-line pay-recent">
+    <span class="pay-name">{{ w.driver_name }}</span>
+    <span class="pay-week">{{ w.label }}</span>
+    <span class="pay-amount">${{ "%.2f" | format(w.paid) }}</span>
+    <span class="pay-note">paid {{ w.paid_label }}</span>
+    <form method="post" action="/drivers/{{ w.driver_id }}/weeks/{{ w.week_start }}/unpaid">
+      <input type="hidden" name="period" value="{{ period }}">
+      <button type="submit" class="btn-undo">Undo</button>
+    </form>
+  </div>
+  {% endfor %}
+  {% endif %}
+  {% if not driver_pay.drivers and not driver_pay.recent_paid %}
+  <p class="empty-state">Nothing to pay right now.</p>
+  {% endif %}
+</div>
+{% endif %}
+
 {# ── Chart ── #}
 {% if agg.by_day %}
 <div class="chart-card">
